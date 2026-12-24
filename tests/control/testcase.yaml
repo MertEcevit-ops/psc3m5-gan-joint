@@ -1,0 +1,6 @@
+tests:
+  gan_joint.control:
+    platform_allow:
+      - native_sim/native
+    tags:
+      - motor

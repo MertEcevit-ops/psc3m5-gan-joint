@@ -1,0 +1,138 @@
+# GaN robot joint on a PSC3M5, with Zephyr
+
+Firmware for a humanoid joint drive: field-oriented control at 25 kHz, 100 kHz GaN switching, and the MIT Mini Cheetah
+CAN protocol (position, speed, two gains, torque).
+
+> **Not tested on hardware.** It compiles without warnings and the control code passes its tests against a simulated
+> motor. Dead time, analog values and protections still have to be measured on a real board, in the order of
+> [First power-up](#first-power-up).
+
+**Published in four parts, one per day.** Links and commands of a missing part do not work yet.
+
+| Part | Content | |
+|---|---|---|
+| 1 | control loop and its PC tests | here |
+| 2 | CAN protocol and its PC tests | coming |
+| 3 | chip setup, board files, boot, shell: the firmware builds | coming |
+| 4 | test program for the first power-up | coming |
+
+## Hardware it is written for
+
+Infineon's humanoid joint board [REF_HUMA_MTR_48V_25A](https://www.infineon.com/evaluation-board/REF-HUMA-MTR-48V-25A)
+(PSC3M5FDS2LHQ1, 256 KB flash), changed in two places:
+
+| | Infineon's board | here |
+|---|---|---|
+| power stage per phase | 1 x IGJ022H10SA2 GaN half bridge | **2 in parallel**, same gate signals |
+| current sensing | 2 x TLE49771 magnetic sensors | **3 x INA241A4** with a 0.2 mOhm shunt in each motor wire |
+
+Pins, clocks and the encoder (TLI5012B) are as on Infineon's board.
+
+## How to read the code
+
+Start at `main.c`. Every file runs from top to bottom, and the steps are numbered.
+
+```
+app/src/main.c            boot in 8 steps, then the slow loop (1 kHz)
+app/src/fast_loop.c       the motor control in 12 steps, 25 000 times per second   <- the heart
+app/src/config/           all numbers, as macros
+    board.h                 pins, shunt, amplifier
+    timing.h                PWM, dead time, sample points, checked by the compiler
+    motor.h                 motor, gearbox, loop speeds         <- put your motor here
+    limits.h                current, voltage, temperature, CAN ranges
+app/src/control/          the formulas as macros (foc_macros.h), CAN frames, all state (joint.h)
+app/src/hw/               the chip: hw.h = the macros the loop uses, hw.c = setup
+app/src/comms/            CAN and the serial shell
+tests/                    control + CAN on the PC, and the first test for a new board
+```
+
+## Why Zephyr, and where not
+
+Zephyr already supports this chip: clocks, CAN FD, serial port and shell work out of the box, and the control code can
+be tested on a PC. It has no driver for PWM with dead time, for a timer-triggered ADC or for the flash of this chip, so
+`hw.c` sets those up with Infineon's low-level library, which Zephyr includes. The control loop runs in a zero-latency
+interrupt that Zephyr can never delay. Infineon's motor library is not used: it brings its own interrupts and state
+machine and has no MIT control.
+
+## Timing
+
+| | value | reason |
+|---|---|---|
+| switching | 100 kHz | Infineon rates the board for it; the INA241 ends at 125 kHz |
+| control loop | 25 kHz | every 4th switching period |
+| dead time | 41.7 ns | 21 ns on Infineon's board + 20 ns because two bridges never switch at exactly the same moment. **The 20 ns are an estimate** |
+| new duties active | exactly at the next control period | a timer swaps them in, not the CPU |
+
+**Sampling with an INA241 in the motor wire.** After its own phase switches, the amplifier needs about 2 us (1 us output
+hold + 1 us settling). At 100 kHz and high speed one phase is always too fresh. The firmware therefore
+
+1. samples in the middle of the period with all low sides on or all high sides on, whichever gives the second-worst
+   phase more time,
+2. drops the one phase that is still too fresh and rebuilds it from the other two (their sum is zero).
+
+This works for at most one blind phase, so a quarter switching period must be longer than 2.04 us. `timing.h` refuses to
+compile otherwise.
+
+**Stopping without the CPU.** Two paths switch all six gates off in hardware: the ADC checks every current sample against
+a window (65 A), and the over-current output of the 1EDL8011 goes straight to the PWM timers.
+
+## Build and test
+
+```bash
+./build.sh          # firmware: 93 KB flash, 18 KB RAM
+./build.sh test     # 25 tests on the PC
+./build.sh board    # test program for the first power-up
+```
+
+Developed with Zephyr commit `8076e9d493a` (4.4.99) and SDK 1.0.1.
+
+The PC tests run the same `fast_loop.c` as the chip against a simulated motor with dead time, encoder and amplifiers that
+give a 25 A error when they are read too early. Results with the example motor:
+
+| | result |
+|---|---|
+| 20 A current step | 63 % after 120 us, 9 % overshoot |
+| encoder calibration | within 0.2 electrical degrees, both directions |
+| MIT spring, 100 Nm/rad with 9 Nm load | 0.0900 rad, exactly as calculated |
+| 93 % modulation | one blind amplifier in every loop, never two, no wrong current used |
+| lost master, over- and undervoltage, dead encoder, hot bridge, hardware stop | stops or brakes as intended |
+
+## CAN
+
+Classic CAN, 1 Mbit/s, node 1, answers go to ID 0. `limits.h` holds the ranges and must match the master.
+
+| frame | content |
+|---|---|
+| command, 8 bytes | position 16 bit, speed 12, kp 12, kd 12, torque 12 |
+| answer, 6 bytes | node, position 16 bit, speed 12, torque 12 |
+| `FF FF FF FF FF FF FF xx` | `FC` run, `FD` stop and clear faults, `FE` zero here, `FB` calibrate (**motor turns**) |
+| CAN FD, 20 bytes | the same five values as plain floats |
+
+Without a command for 20 ms the joint stops holding its position and only brakes softly.
+
+## First power-up
+
+1. No motor, bench supply 24 V / 0.1 A. Run the board test (`./build.sh board`); all 9 steps have to pass.
+2. Step 9 switches the bridge on: measure the dead time at both paralleled bridges of each phase with a scope. Raise
+   `DEADTIME_PARALLEL_NS` if they overlap, lower it only when both are clearly apart.
+3. Short the fault input P8.0 to ground through 1 kOhm: `joint state` must report a hardware stop.
+4. Put your motor into `motor.h`, connect it unloaded, current limit of the supply 1 A: `joint cal`.
+5. `joint run` with small gains over CAN, then raise supply current and gains step by step.
+
+## Open points
+
+- The datasheet of the IGJ022H10SA2 was not available: minimum pulse width (150 ns), dead time and the 80 % current
+  sharing of two bridges are assumptions.
+- One shunt per phase cannot show how the current splits between the two bridges. Their own current outputs could.
+- CPU load is estimated from the code (about 1100 instructions of 7200 cycles per loop), not measured.
+  `joint state` shows the real number.
+- No field weakening, no cogging compensation, no brake output yet.
+
+## Sources
+
+Own code, Apache-2.0. Pin map, clocks and timing values were read from Infineon's
+[board package](https://github.com/Infineon/TARGET_KIT_PSC3M5_MTR_48V_25A) and
+[example](https://github.com/Infineon/mtb-example-ce243399-48v-25a-motor-solution); the MIT frame format and control law
+come from [Ben Katz's controller](https://github.com/bgkatz/motorcontrol) (MIT license), the command timeout and the
+fade-out limits follow [moteus](https://github.com/mjbots/moteus). No code was copied from them. INA241 timing: TI
+datasheet SBOSA30.

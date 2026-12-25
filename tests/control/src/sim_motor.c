@@ -23,7 +23,7 @@ extern void fast_loop(void);
 void sim_reset(void)
 {
 	memset(&sim, 0, sizeof(sim));
-	sim.inertia = 2.0e-4;     /* at the motor shaft, load included */
+	sim.inertia = 3.4e-4;     /* rotor of the motor in motor.h */
 	sim.friction = 2.0e-4;
 	sim.vbus = 48.0;
 	sim.enc_dir = 1.0;
@@ -68,7 +68,7 @@ static void advance(double seconds, const double duty[3], int steps)
 
 			sim.id += did * dt;
 			sim.iq += diq * dt;
-			torque += 1.5 * POLE_PAIRS * flux * sim.iq;
+			torque += (double)KT_NM_PER_A * sim.iq; /* less than 1.5 * p * flux * iq: losses */
 			sim.peak_current = fmax(sim.peak_current, hypot(sim.id, sim.iq));
 		} else {
 			sim.id = sim.iq = 0.0;

@@ -12,7 +12,7 @@ CAN protocol (position, speed, two gains, torque).
 | Part | Content | |
 |---|---|---|
 | 1 | control loop and its PC tests | here |
-| 2 | CAN protocol and its PC tests | coming |
+| 2 | CAN protocol and its PC tests | here |
 | 3 | chip setup, board files, boot, shell: the firmware builds | coming |
 | 4 | test program for the first power-up | coming |
 
@@ -28,6 +28,34 @@ Infineon's humanoid joint board [REF_HUMA_MTR_48V_25A](https://www.infineon.com/
 
 Pins, clocks and the encoder (TLI5012B) are as on Infineon's board.
 
+**Example motor: [CubeMars AKE90-8 KV35](https://img.cubemars.com/products/cubemars-product-parameter/AKE90-8-KV35.pdf)**,
+a motor with an 8:1 planetary gear and no electronics of its own. Put your motor into `motor.h`.
+
+| | value | source |
+|---|---|---|
+| pole pairs, gear | 21, 8:1 | data sheet |
+| rated / peak torque | 55 / 170 Nm | data sheet |
+| rated / peak current | 21 / 72 A, read as A rms | data sheet (calls them "ADC") |
+| back-EMF | 28.5 V per 1000 rpm of the motor shaft | data sheet |
+| resistance, inductance | 164 mOhm, 235 uH between two wires | data sheet |
+| how fast the winding heats up | 30 % within 15 s, 70 % within 300 s | **estimate**, no public overload times |
+
+This board allows 56.6 A peak, so about 100 of the 170 Nm.
+
+**More than the rated 55 Nm is allowed, for a while.** The firmware has no sensor in the winding, so it calculates the
+heat of each phase from its current. Up to 90 % of the heat limit the joint gets the full 56.6 A; from there the allowed
+current sinks, and it returns while the motor cools.
+
+| | current (peak) | about |
+|---|---|---|
+| short peaks | 56.6 A | 100 Nm |
+| the same without a pause, from a cold motor | sinks after 18 s | |
+| forever, joint turning | 29 A | 54 Nm |
+| forever, joint holding still, worst rotor angle | 21 A | 39 Nm |
+
+Holding still is worse because one phase may then carry the peak current all the time. How much of that heat flows to
+the other phases is not known, so the firmware assumes none.
+
 ## How to read the code
 
 Start at `main.c`. Every file runs from top to bottom, and the steps are numbered.
@@ -39,7 +67,7 @@ app/src/config/           all numbers, as macros
     board.h                 pins, shunt, amplifier
     timing.h                PWM, dead time, sample points, checked by the compiler
     motor.h                 motor, gearbox, loop speeds         <- put your motor here
-    limits.h                current, voltage, temperature, CAN ranges
+    limits.h                current, motor heat, voltage, temperature, CAN ranges
 app/src/control/          the formulas as macros (foc_macros.h), CAN frames, all state (joint.h)
 app/src/hw/               the chip: hw.h = the macros the loop uses, hw.c = setup
 app/src/comms/            CAN and the serial shell
@@ -80,7 +108,7 @@ a window (65 A), and the over-current output of the 1EDL8011 goes straight to th
 
 ```bash
 ./build.sh          # firmware: 93 KB flash, 18 KB RAM
-./build.sh test     # 25 tests on the PC
+./build.sh test     # 29 tests on the PC
 ./build.sh board    # test program for the first power-up
 ```
 
@@ -94,7 +122,9 @@ give a 25 A error when they are read too early. Results with the example motor:
 | 20 A current step | 63 % after 120 us, 9 % overshoot |
 | encoder calibration | within 0.2 electrical degrees, both directions |
 | MIT spring, 100 Nm/rad with 9 Nm load | 0.0900 rad, exactly as calculated |
-| 93 % modulation | one blind amplifier in every loop, never two, no wrong current used |
+| 89 % modulation (19 rad/s) | one blind amplifier in every loop, never two, no wrong current used |
+| heat model at rated current | follows the exact solution, never above 100 % |
+| motor at its heat limit | 29 A turning, 24 A holding still at rotor angle 0 |
 | lost master, over- and undervoltage, dead encoder, hot bridge, hardware stop | stops or brakes as intended |
 
 ## CAN
@@ -116,7 +146,7 @@ Without a command for 20 ms the joint stops holding its position and only brakes
 2. Step 9 switches the bridge on: measure the dead time at both paralleled bridges of each phase with a scope. Raise
    `DEADTIME_PARALLEL_NS` if they overlap, lower it only when both are clearly apart.
 3. Short the fault input P8.0 to ground through 1 kOhm: `joint state` must report a hardware stop.
-4. Put your motor into `motor.h`, connect it unloaded, current limit of the supply 1 A: `joint cal`.
+4. Measure R and L of your motor and correct `motor.h`, connect it unloaded, current limit of the supply 1 A: `joint cal`.
 5. `joint run` with small gains over CAN, then raise supply current and gains step by step.
 
 ## Open points
@@ -126,6 +156,10 @@ Without a command for 20 ms the joint stops holding its position and only brakes
 - One shunt per phase cannot show how the current splits between the two bridges. Their own current outputs could.
 - CPU load is estimated from the code (about 1100 instructions of 7200 cycles per loop), not measured.
   `joint state` shows the real number.
+- The heat of the winding is calculated, not measured, and its three numbers in `motor.h` are estimates. Measure them
+  before you rely on this protection, or wire up a winding sensor.
+- After power-up the firmware assumes a half-warm motor (`HEAT_AT_START`). Switching a hot joint off and on fools it.
+- The magnet of the encoder has to sit on the motor shaft, before the gearbox.
 - No field weakening, no cogging compensation, no brake output yet.
 
 ## Sources

@@ -92,6 +92,21 @@ HW_FAST_CODE void fast_loop(void)
 		FAULT_IF(j->overruns >= OVERRUN_MAX, OVERRUN);
 	}
 
+	/* how warm is the motor winding? (no sensor there: calculated from the current) */
+	if (j->mode >= MODE_CALIBRATE) {
+		j->amps2_u += j->iu * j->iu;
+		j->amps2_v += j->iv * j->iv;
+		j->amps2_w += j->iw * j->iw;
+	}
+	if (++j->heat_loops >= MS_TO_LOOPS(HEAT_STEP_MS)) { /* also while the bridge is off: it cools */
+		j->heat_loops = 0;
+		HEAT_STEP(j->copper_u, j->body_u, j->amps2_u);
+		HEAT_STEP(j->copper_v, j->body_v, j->amps2_v);
+		HEAT_STEP(j->copper_w, j->body_w, j->amps2_w);
+		j->motor_heat = MAX3(j->copper_u + j->body_u, j->copper_v + j->body_v,
+				     j->copper_w + j->body_w);
+	}
+
 	/* ===== STEP 5: which mode are we in? ======================================================== */
 	enum joint_request request = j->request;
 
@@ -148,6 +163,9 @@ HW_FAST_CODE void fast_loop(void)
 				      fabsf(j->offset_v - ADC_MID_COUNTS),
 				      fabsf(j->offset_w - ADC_MID_COUNTS)) > OFFSET_MAX_COUNTS,
 				 CURRENT_OFFSET);
+			j->copper_u = j->copper_v = j->copper_w = HEAT_AT_START * HEAT_WINDING_SHARE;
+			j->body_u = j->body_v = j->body_w = HEAT_AT_START * (1.0f - HEAT_WINDING_SHARE);
+			j->motor_heat = HEAT_AT_START;
 			ENTER(MODE_IDLE);
 		}
 		goto finish;
@@ -218,7 +236,9 @@ HW_FAST_CODE void fast_loop(void)
 			j->command_age++;
 		}
 		float torque = MIT_TORQUE(cmd, j->pos, j->vel);
-		float limit = I_LIMIT_A * FADE_OUT(j->temp_c, TEMP_FADE_C, TEMP_MAX_C);
+		float limit = I_HOT_A + (I_LIMIT_A - I_HOT_A) * FADE_OUT(j->motor_heat, HEAT_FADE, 1.0f);
+
+		limit *= FADE_OUT(j->temp_c, TEMP_FADE_C, TEMP_MAX_C);
 
 		j->id_ref = 0.0f;
 		j->iq_ref = CLAMP(torque / (KT_NM_PER_A * GEAR_RATIO), -limit, limit);

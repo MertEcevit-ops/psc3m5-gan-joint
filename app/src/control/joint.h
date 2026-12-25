@@ -61,6 +61,12 @@ struct joint {
 	float last_sample_s;                   /* when, after the start of the control period   */
 	int8_t dropped_phase;                  /* -1, or the phase rebuilt from the other two   */
 
+	/* heat of the motor winding, 1 = limit; per phase: copper + everything around it */
+	float amps2_u, amps2_v, amps2_w;       /* squared currents, added up for HEAT_STEP_MS   */
+	float copper_u, copper_v, copper_w, body_u, body_v, body_w;
+	uint32_t heat_loops;
+	float motor_heat;                      /* the hottest phase                             */
+
 	/* controllers */
 	float id_ref, iq_ref, vd, vq, vd_int, vq_int;
 

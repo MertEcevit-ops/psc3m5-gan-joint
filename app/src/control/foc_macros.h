@@ -89,6 +89,19 @@
 	} while (0)
 #define PI_ANTI_WINDUP(integral, wanted, applied) ((integral) += (applied) - (wanted))
 
+/* Heat of one phase after HEAT_STEP_MS. `amps2` = sum of the squared currents of that time.
+ * The factor 2: a sine with a peak of I_RATED_A has a mean square of I_RATED_A^2 / 2: heat 1.0.  */
+#define HEAT_STEP(copper, body, amps2)                                                           \
+	do {                                                                                     \
+		float load_ = 2.0f * (amps2) /                                                   \
+			      ((float)MS_TO_LOOPS(HEAT_STEP_MS) * I_RATED_A * I_RATED_A);        \
+		(copper) += (HEAT_WINDING_SHARE * load_ - (copper)) *                            \
+			    (0.001f * HEAT_STEP_MS / HEAT_WINDING_S);                            \
+		(body) += ((1.0f - HEAT_WINDING_SHARE) * load_ - (body)) *                       \
+			  (0.001f * HEAT_STEP_MS / HEAT_BODY_S);                                 \
+		(amps2) = 0.0f;                                                                  \
+	} while (0)
+
 /* The MIT controller: a spring, a damper and a torque, all at the joint output. */
 #define MIT_TORQUE(cmd, pos, vel)                                                                \
 	((cmd).kp * ((cmd).p - (pos)) + (cmd).kd * ((cmd).v - (vel)) + (cmd).t_ff)

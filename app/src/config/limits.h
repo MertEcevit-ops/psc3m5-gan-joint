@@ -5,12 +5,23 @@
 #define LIMITS_H_
 
 /* ---- current [A peak] ------------------------------------------------------------------------
- * One half bridge: 25 A rms on the reference board. Two never share perfectly: use 80 % of 2x. */
+ * One half bridge: 25 A rms on the reference board. Two never share perfectly: use 80 % of 2x.
+ * This protects the BRIDGE. 56.6 A are about 100 Nm with the motor of motor.h.                  */
 #define PARALLEL_BRIDGES     2
 #define SHARING_FACTOR       0.80f
 #define I_LIMIT_A            (25.0f * PARALLEL_BRIDGES * SHARING_FACTOR * 1.41421f)  /* 56.6 */
 #define I_TRIP_A             65.0f      /* ADC limit unit stops the PWM without the CPU         */
 #define I_CALIBRATION_A      10.0f
+
+/* ---- motor winding (heat model: motor.h) --------------------------------------------------------
+ * Short peaks get the full I_LIMIT_A. Only when the winding comes close to its limit the allowed
+ * current sinks, and it comes back while the motor cools.
+ * Every phase is watched on its own: a joint that holds still may have the peak current in ONE phase
+ * all the time, which heats that phase twice as much as turning does. Hence the / sqrt(2).       */
+#define HEAT_FADE            0.90f      /* from here to 1.0 the limit sinks ...                 */
+#define I_HOT_A              (I_RATED_A / 1.41421f)  /* ... to what one phase stands forever    */
+#define HEAT_AT_START        0.5f       /* nobody knows how warm the motor is after power-up    */
+#define HEAT_STEP_MS         10
 
 /* ---- supply [V] ------------------------------------------------------------------------------- */
 #define VBUS_MIN_V           20.0f
@@ -35,9 +46,9 @@
 #define CAN_NODE_ID          0x01
 #define CAN_MASTER_ID        0x00
 #define P_MAX_RAD            12.5f
-#define V_MAX_RADS           45.0f
+#define V_MAX_RADS           25.0f
 #define KP_MAX               500.0f
-#define KD_MAX               5.0f
-#define T_MAX_NM             54.0f
+#define KD_MAX               20.0f
+#define T_MAX_NM             110.0f
 
 #endif

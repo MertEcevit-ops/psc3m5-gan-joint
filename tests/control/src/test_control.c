@@ -106,7 +106,7 @@ ZTEST(control, test_mit_frame)
 	zassert_within(c.v, 0.0f, 0.02f);
 	zassert_equal(c.kp, 0.0f);
 	zassert_equal(c.kd, 0.0f);
-	zassert_within(c.t_ff, 0.0f, 0.02f);
+	zassert_within(c.t_ff, 0.0f, 1.01f * T_MAX_NM / 4095.0f);
 	zassert_true(mit_is_special(full));
 	zassert_false(mit_is_special(zero));
 
@@ -194,7 +194,7 @@ ZTEST(control, test_mit_position_behaves_like_a_spring)
 	RUN_WITH(1.0, .p = 0.5f, .kp = 100.0f, .kd = 3.0f);
 	zassert_within(joint.pos, 0.5f, 0.01f);
 
-	sim.load = 1.0;   /* 1 Nm at the motor = 9 Nm at the output -> spring gives 9 / 100 rad */
+	sim.load = 9.0 / (double)GEAR_RATIO;   /* 9 Nm at the output -> spring gives 9 / 100 rad */
 	RUN_WITH(1.0, .p = 0.5f, .kp = 100.0f, .kd = 3.0f);
 	TC_PRINT("sag %.4f rad, expected 0.0900\n", 0.5 - (double)joint.pos);
 	zassert_within(joint.pos, 0.41f, 0.008f);
@@ -208,7 +208,7 @@ ZTEST(control, test_current_sampling_at_high_modulation)
 	IDLE_AND_CALIBRATED();
 	joint.request = REQ_RUN;
 	sim.load = 0.8;
-	RUN_WITH(1.0, .v = 45.0f, .kd = 3.0f);
+	RUN_WITH(1.0, .v = 20.0f, .kd = 10.0f);
 	sim.fresh_samples = sim.two_fresh = sim.switches = 0;
 	uint32_t n = joint.loops;
 	double t0 = sim.t;
@@ -216,7 +216,7 @@ ZTEST(control, test_current_sampling_at_high_modulation)
 	sim.id_sum = sim.iq_sum = 0;
 
 	for (int k = 0; k < 4000; k++) {
-		COMMAND(.v = 45.0f, .kd = 3.0f);
+		COMMAND(.v = 20.0f, .kd = 10.0f);
 		double iq = sim.iq;
 
 		sim_run(1e-6);
@@ -249,13 +249,94 @@ ZTEST(control, test_feedforward_does_the_work_at_speed)
 	IDLE_AND_CALIBRATED();
 	joint.request = REQ_RUN;
 	sim.load = 0.5;
-	RUN_WITH(1.0, .v = 28.0f, .kd = 5.0f);
+	RUN_WITH(1.0, .v = 14.0f, .kd = 5.0f);
 	double real = (double)PHASE_R_OHM * sim.iq;
 
 	TC_PRINT("integrals d %.2f V, q %.2f V (R * i = %.2f V)\n", (double)joint.vd_int,
 		 (double)joint.vq_int, real);
 	zassert_true(fabsf(joint.vd_int) < 0.5f, "voltage applied at a wrong angle");
 	zassert_within((double)joint.vq_int, real, 0.5);
+}
+
+/* ---------------------------------------------------------------- motor winding */
+#define NM(newton_metre)   ((newton_metre) / (KT_NM_PER_A * GEAR_RATIO))   /* -> A */
+#define SET_HEAT(h)                                                                              \
+	do {                                                                                     \
+		joint.copper_u = joint.copper_v = joint.copper_w = (h) * HEAT_WINDING_SHARE;     \
+		joint.body_u = joint.body_v = joint.body_w = (h) * (1.0f - HEAT_WINDING_SHARE);  \
+	} while (0)
+
+/* one phase with its rated current: the macro against the exact solution; no motor, only the formula */
+ZTEST(control, test_heat_model_at_rated_current)
+{
+	float copper = 0.0f, body = 0.0f, top = 0.0f;
+
+	for (int n = 1; n <= (int)(10.0f * HEAT_BODY_S) * 1000 / HEAT_STEP_MS; n++) {
+		float amps2 = 0.5f * I_RATED_A * I_RATED_A * (float)MS_TO_LOOPS(HEAT_STEP_MS);
+
+		HEAT_STEP(copper, body, amps2);
+		top = MAX2(top, copper + body);
+		if (n == (int)HEAT_BODY_S * 1000 / HEAT_STEP_MS) {
+			float exact = 1.0f - HEAT_WINDING_SHARE * expf(-HEAT_BODY_S / HEAT_WINDING_S) -
+				      (1.0f - HEAT_WINDING_SHARE) * expf(-1.0f);
+
+			TC_PRINT("after %.0f s: heat %.3f, exact %.3f\n", (double)HEAT_BODY_S,
+				 (double)(copper + body), (double)exact);
+			zassert_within(copper + body, exact, 0.005f);
+		}
+	}
+	TC_PRINT("in the end %.3f\n", (double)top);
+	zassert_within(top, 1.0f, 0.005f);
+}
+
+ZTEST(control, test_short_peaks_get_full_torque)
+{
+	IDLE_AND_CALIBRATED();
+	sim.blocked = true;
+	joint.request = REQ_RUN;
+	RUN_WITH(1.0, .t_ff = 120.0f);          /* more than the bridge may give */
+	TC_PRINT("%.1f A, %.0f Nm, heat %.2f\n", sim.iq, (double)joint.torque,
+		 (double)joint.motor_heat);
+	zassert_within(sim.iq, (double)I_LIMIT_A, 1.0);
+	RUN_WITH(1.0, .t_ff = 20.0f);
+	zassert_within(sim.iq, (double)NM(20.0f), 0.5);
+}
+
+ZTEST(control, test_hot_motor_gets_rated_torque_while_turning)
+{
+	IDLE_AND_CALIBRATED();
+	joint.request = REQ_RUN;
+	SET_HEAT(0.98f);
+	sim.load = 6.4;                         /* 51 Nm at the output, it asks for more */
+	sim.inertia = 0.02;
+	RUN_WITH(4.0, .t_ff = 80.0f);
+	double amps = hypot(sim.id, sim.iq);
+
+	TC_PRINT("%.1f A, %.1f Nm at %.1f rad/s, heat %.3f\n", amps, (double)joint.torque,
+		 (double)joint.vel, (double)joint.motor_heat);
+	zassert_within(amps, (double)I_RATED_A, 1.5);
+	zassert_true(joint.motor_heat < 1.0f);
+	zassert_equal(joint.faults, 0);
+}
+
+ZTEST(control, test_hot_motor_that_holds_still)
+{
+	IDLE_AND_CALIBRATED();
+	sim.blocked = true;                     /* angle 0: V and W carry the current */
+	joint.request = REQ_RUN;
+	SET_HEAT(0.99f);
+	RUN_WITH(30.0, .t_ff = 80.0f);
+	TC_PRINT("%.1f A, heat %.3f, U alone %.3f\n", sim.iq, (double)joint.motor_heat,
+		 (double)(joint.copper_u + joint.body_u));
+	zassert_true(joint.motor_heat < 1.01f);
+	zassert_true(sim.iq > 0.95 * (double)I_HOT_A && sim.iq < (double)I_RATED_A);
+
+	float hot = joint.motor_heat;
+
+	joint.request = REQ_IDLE;
+	sim_run(20.0);                          /* bridge off: it cools */
+	TC_PRINT("after 20 s off: heat %.3f\n", (double)joint.motor_heat);
+	zassert_true(joint.motor_heat < hot - 0.1f);
 }
 
 /* ---------------------------------------------------------------- safety */

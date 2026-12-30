@@ -2,7 +2,7 @@
  * board.h - what is soldered on the board.
  *
  * Pin map: Infineon REF_HUMA_MTR_48V_25A (PSC3M5FDS2LHQ1, 256 KB flash).
- * Power stage: the same IGJ022H10SA2 half bridge, but TWO IN PARALLEL per phase.
+ * Power stage: TI LMG2100R044 GaN half bridges, TWO IN PARALLEL per phase.
  * Current sense: one shunt + INA241 in the wire of each phase, instead of the TMR sensors.
  */
 #ifndef BOARD_H_
@@ -39,8 +39,9 @@
 	X(P4_5, P4_5_TCPWM0_LINE_COMPL262)   /* W low side  */
 
 /* ---- other pins ----------------------------------------------------------------------------- */
-#define PIN_SUPPLY_SWITCH    P0_1   /* high = safety switch (1EDL8011) closed                  */
-#define PIN_FAULT_N          P8_0   /* low  = 1EDL8011 saw an over-current                      */
+#define PIN_SUPPLY_SWITCH    P0_1   /* high = supply switch (LM5069) closed                    */
+#define PIN_BRIDGE_ENABLE    P2_0   /* Infineon's bridges: high = awake. LMG2100: not connected */
+#define PIN_FAULT_N          P8_0   /* low  = stop. Pulled up; free for a fault output          */
 #define PIN_ENC_ENABLE_N     P4_7   /* low  = encoder powered                                   */
 #define PIN_ENC_MOSI         P5_0   /* tied to MISO: the TLI5012B has one data wire             */
 #define PIN_ENC_MISO         P5_1

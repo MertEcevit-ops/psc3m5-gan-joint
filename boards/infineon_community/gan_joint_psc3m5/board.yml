@@ -1,0 +1,6 @@
+board:
+  name: gan_joint_psc3m5
+  full_name: GaN robot joint, PSC3M5 (REF_HUMA_MTR_48V_25A pinout, 2 x LMG2100R044 per phase)
+  vendor: infineon
+  socs:
+  - name: psc3m5fds2lhq1

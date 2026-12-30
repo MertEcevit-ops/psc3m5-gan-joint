@@ -22,10 +22,10 @@
 #define MS_TO_LOOPS(ms)      ((ms) * (CONTROL_HZ / 1000))
 
 /* ---- dead time ------------------------------------------------------------------------------
- * Infineon runs ONE IGJ022H10SA2 per phase with 21 ns. Two in parallel add the difference between
- * their gate-driver delays: one can still be on while the other half bridge already turns on.
- * 20 ns is an ESTIMATE. Measure both switch nodes on a scope before lowering it.
- * Cost of dead time (GaN conducts backwards at about 2.5 V): 2.5 V * I * 2 * t_dead * PWM_HZ. */
+ * Two half bridges in parallel: one can still be on while the other one already turns on. The LMG2100R044
+ * delays its inputs by 35 ns (typical) to 50 ns (longest), plus up to 8 ns between high and low side:
+ * 23 ns worst case. Measure both switch nodes on a scope before lowering it.
+ * Cost of dead time (GaN conducts backwards at 1.5 V or more): 1.5 V * I * 2 * t_dead * PWM_HZ.   */
 #define DEADTIME_SINGLE_NS   21
 #define DEADTIME_PARALLEL_NS 20
 #define DEADTIME_NS          (DEADTIME_SINGLE_NS + DEADTIME_PARALLEL_NS)

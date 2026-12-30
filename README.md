@@ -13,7 +13,7 @@ CAN protocol (position, speed, two gains, torque).
 |---|---|---|
 | 1 | control loop and its PC tests | here |
 | 2 | CAN protocol and its PC tests | here |
-| 3 | chip setup, board files, boot, shell: the firmware builds | coming |
+| 3 | chip setup, board files, boot, shell: the firmware builds | here |
 | 4 | test program for the first power-up | coming |
 
 ## Hardware it is written for
@@ -23,7 +23,7 @@ Infineon's humanoid joint board [REF_HUMA_MTR_48V_25A](https://www.infineon.com/
 
 | | Infineon's board | here |
 |---|---|---|
-| power stage per phase | 1 x IGJ022H10SA2 GaN half bridge | **2 in parallel**, same gate signals |
+| power stage per phase | 1 x IGJ022H10SA2 GaN half bridge | **2 x TI [LMG2100R044](https://www.ti.com/product/LMG2100R044) in parallel** (100 V, 35 A, 4.4 mOhm), same gate signals |
 | current sensing | 2 x TLE49771 magnetic sensors | **3 x INA241A4** with a 0.2 mOhm shunt in each motor wire |
 
 Pins, clocks and the encoder (TLI5012B) are as on Infineon's board.
@@ -102,7 +102,7 @@ This works for at most one blind phase, so a quarter switching period must be lo
 compile otherwise.
 
 **Stopping without the CPU.** Two paths switch all six gates off in hardware: the ADC checks every current sample against
-a window (65 A), and the over-current output of the 1EDL8011 goes straight to the PWM timers.
+a window (65 A), and the fault pin P8.0 goes straight to the PWM timers. The supply switch (LM5069) opens by itself above 55 A.
 
 ## Build and test
 
@@ -151,8 +151,10 @@ Without a command for 20 ms the joint stops holding its position and only brakes
 
 ## Open points
 
-- The datasheet of the IGJ022H10SA2 was not available: minimum pulse width (150 ns), dead time and the 80 % current
-  sharing of two bridges are assumptions.
+- The dead time (41.7 ns) covers the delay spread of the LMG2100R044 data sheet (typical 35 ns, at most 50 ns, 8 ns between
+  high and low side). The minimum pulse (150 ns) and the 80 % current sharing of two bridges are assumptions.
+- The LMG2100R044 has no protection of its own: no over-current or temperature switch-off, and no interlock. High side and
+  low side on together short the supply.
 - One shunt per phase cannot show how the current splits between the two bridges. Their own current outputs could.
 - CPU load is estimated from the code (about 1100 instructions of 7200 cycles per loop), not measured.
   `joint state` shows the real number.

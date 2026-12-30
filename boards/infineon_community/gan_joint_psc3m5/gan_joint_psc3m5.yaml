@@ -1,0 +1,10 @@
+identifier: gan_joint_psc3m5
+name: GaN robot joint PSC3M5
+type: mcu
+arch: arm
+ram: 64
+flash: 256
+toolchain:
+  - zephyr
+  - gnuarmemb
+vendor: infineon

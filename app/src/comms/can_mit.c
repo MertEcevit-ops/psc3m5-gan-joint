@@ -38,7 +38,7 @@ static void on_answer_sent(const struct device *dev, int error, void *user)
 
 static void on_command(const struct device *dev, struct can_frame *rx, void *user)
 {
-	struct can_frame tx = { .id = CAN_MASTER_ID };
+	struct can_frame tx = { .id = CAN_REPLY_ID };
 	struct mit_command cmd;
 
 	ARG_UNUSED(user);
@@ -76,7 +76,11 @@ static void on_command(const struct device *dev, struct can_frame *rx, void *use
 		memcpy(&tx.data[18], &faults, sizeof(faults));
 	} else {
 		tx.dlc = MIT_REPLY_LEN;
-		mit_pack_reply(tx.data, CAN_NODE_ID, joint.pos, joint.vel, joint.torque);
+		/* the winding if a sensor is in plug J3, else the power stage */
+		float temp_c = joint.motor_temp_c > NO_SENSOR_C ? joint.motor_temp_c : joint.temp_c;
+
+		mit_pack_reply(tx.data, CAN_NODE_ID, joint.pos, joint.vel, joint.torque, temp_c,
+			       mit_error_code(joint.faults, joint.motor_temp_c));
 	}
 	(void)can_send(dev, &tx, K_NO_WAIT, on_answer_sent, NULL);
 }

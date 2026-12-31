@@ -99,7 +99,7 @@ ZTEST(control, test_mit_frame)
 	/* p = 0, v = 0, kp = 0, kd = 0, t = 0 as the Mini Cheetah master sends it */
 	const uint8_t zero[8] = { 0x7F, 0xFF, 0x7F, 0xF0, 0x00, 0x00, 0x07, 0xFF };
 	const uint8_t full[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE };
-	uint8_t reply[6];
+	uint8_t reply[8];
 	struct mit_command c = mit_unpack(zero);
 
 	zassert_within(c.p, 0.0f, 0.001f);
@@ -110,12 +110,15 @@ ZTEST(control, test_mit_frame)
 	zassert_true(mit_is_special(full));
 	zassert_false(mit_is_special(zero));
 
-	mit_pack_reply(reply, 7, P_MAX_RAD, -V_MAX_RADS, 0.0f);
+	mit_pack_reply(reply, 7, P_MAX_RAD, -V_MAX_RADS, 0.0f, 25.0f, 5);
 	zassert_equal(reply[0], 7);
 	zassert_equal((reply[1] << 8) | reply[2], 0xFFFF);
 	zassert_equal((reply[3] << 4) | (reply[4] >> 4), 0);
-	mit_pack_reply(reply, 7, 1e9f, -1e9f, 1e9f);  /* out of range saturates */
+	zassert_equal(reply[6], 65);
+	zassert_equal(reply[7], 5);
+	mit_pack_reply(reply, 7, 1e9f, -1e9f, 1e9f, -1e9f, 0);  /* out of range saturates */
 	zassert_equal((reply[1] << 8) | reply[2], 0xFFFF);
+	zassert_equal(reply[6], 0);
 
 	uint8_t fd[20];
 	float bad[5] = { 0.0f, NAN, 1.0f, 1.0f, 0.0f };

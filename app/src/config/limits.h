@@ -51,11 +51,13 @@
 /* ---- MIT CAN frame: the master must use the same ranges -------------------------------------- */
 #define CAN_BITRATE_NOTE     "1 Mbit/s classic, 1/5 Mbit/s CAN FD (set in the board file)"
 #define CAN_NODE_ID          0x01
-#define CAN_MASTER_ID        0x00
+#ifndef CAN_REPLY_ID
+#define CAN_REPLY_ID         CAN_NODE_ID /* as CubeMars AK; the Mini Cheetah answers to ID 0 */
+#endif
 #define P_MAX_RAD            12.5f
 #define V_MAX_RADS           25.0f
 #define KP_MAX               500.0f
-#define KD_MAX               20.0f
+#define KD_MAX               5.0f       /* KP, KD and P: the same ranges as CubeMars AK    */
 #define T_MAX_NM             110.0f
 
 #endif

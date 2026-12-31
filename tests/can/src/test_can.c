@@ -34,7 +34,7 @@ CAN_MSGQ_DEFINE(replies, 8);
 
 static void *setup(void)
 {
-	const struct can_filter master = { .id = CAN_MASTER_ID, .mask = CAN_STD_ID_MASK };
+	const struct can_filter master = { .id = CAN_REPLY_ID, .mask = CAN_STD_ID_MASK };
 
 	can_mit_init();
 	zassert_true(can_add_rx_filter_msgq(bus, &replies, &master) >= 0);
@@ -55,6 +55,8 @@ ZTEST(can, test_command_arrives_and_state_comes_back)
 
 	joint.pos = P_MAX_RAD / 2.0f;
 	joint.vel = 0.0f;
+	joint.temp_c = 42.0f;
+	joint.motor_temp_c = NO_SENSOR_C;
 	/* p = max, v = 0, kp = max / 2, kd = max, t = 0 */
 	SEND(CAN_NODE_ID, 0, 0xFF, 0xFF, 0x7F, 0xF8, 0x00, 0xFF, 0xF7, 0xFF);
 	EXPECT_REPLY(reply);
@@ -69,6 +71,37 @@ ZTEST(can, test_command_arrives_and_state_comes_back)
 	zassert_equal(reply.dlc, MIT_REPLY_LEN);
 	zassert_equal(reply.data[0], CAN_NODE_ID);
 	zassert_within((reply.data[1] << 8) | reply.data[2], 49151, 2);  /* 3/4 of 65535 */
+	zassert_equal(reply.data[6], 42 + 40, "no winding sensor: temperature of the power stage");
+	zassert_equal(reply.data[7], 0);
+}
+
+/* the codes of the CubeMars AK manual; a master for those actuators must understand this joint */
+ZTEST(can, test_error_codes)
+{
+	static const struct { uint32_t faults; float motor_temp_c; uint8_t code; } cases[] = {
+		{ 0, NO_SENSOR_C, 0 },
+		{ 0, MOTOR_TEMP_MAX_C + 1.0f, 1 },
+		{ FAULT_HW_TRIP, NO_SENSOR_C, 2 }, { FAULT_OVER_CURRENT, NO_SENSOR_C, 2 },
+		{ FAULT_SUPPLY_SWITCH, NO_SENSOR_C, 2 },
+		{ FAULT_OVER_VOLTAGE, NO_SENSOR_C, 3 }, { FAULT_UNDER_VOLTAGE, NO_SENSOR_C, 4 },
+		{ FAULT_ENCODER, NO_SENSOR_C, 5 }, { FAULT_OVER_TEMP, NO_SENSOR_C, 6 },
+		{ FAULT_CALIBRATION, NO_SENSOR_C, 7 },
+		{ FAULT_ANALOG, NO_SENSOR_C, 8 }, { FAULT_OVERRUN, NO_SENSOR_C, 8 },
+		{ FAULT_UNDER_VOLTAGE | FAULT_HW_TRIP | FAULT_OVERRUN, 150.0f, 2 }, /* the worst wins */
+	};
+	struct can_frame reply;
+
+	joint.temp_c = 30.0f;
+	for (size_t i = 0; i < ARRAY_SIZE(cases); i++) {
+		joint.faults = cases[i].faults;
+		joint.motor_temp_c = cases[i].motor_temp_c;
+		SEND(CAN_NODE_ID, 0, 0x7F, 0xFF, 0x7F, 0xF0, 0, 0, 0x07, 0xFF);
+		EXPECT_REPLY(reply);
+		zassert_equal(reply.data[7], cases[i].code, "case %u: code %u", (unsigned int)i,
+			      reply.data[7]);
+		zassert_equal(reply.data[6], (cases[i].motor_temp_c > NO_SENSOR_C ?
+					      (int)cases[i].motor_temp_c : 30) + 40);
+	}
 }
 
 ZTEST(can, test_new_command_uses_the_other_slot)

@@ -30,6 +30,19 @@ enum joint_request { REQ_NONE = 0, REQ_RUN, REQ_IDLE, REQ_CALIBRATE, REQ_ZERO };
 	X(CALIBRATION,    9, "calibration failed: motor blocked or wrong pole pairs")            \
 	X(ANALOG,        10, "ADC did not start")                                                \
 	X(SUPPLY_SWITCH, 11, "supply switch open: over-current, or still starting")
+/* The one-byte error code of the CAN answer: codes 0..7 as the CubeMars AK actuators send them (AK
+ * Series Module Driver Manual V1.0.17), 8 is our own. With several faults the first line here wins. */
+#define ERROR_CODE_LIST(X)                                                                       \
+	X(FAULT_HW_TRIP | FAULT_OVER_CURRENT | FAULT_SUPPLY_SWITCH,  2) /* over-current          */  \
+	X(FAULT_OVER_VOLTAGE,                                        3)                            \
+	X(FAULT_UNDER_VOLTAGE,                                       4)                            \
+	X(FAULT_ENCODER,                                             5)                            \
+	X(FAULT_OVER_TEMP,                                           6) /* power stage too hot   */  \
+	X(FAULT_CALIBRATION,                                         7) /* motor blocked         */  \
+	X(~0u,                                                       8) /* the drive itself: ADC, */ \
+									/* amplifier, loop, NaN   */
+#define ERROR_MOTOR_HOT      1  /* no fault here: the torque is faded to zero, see limits.h */
+
 #define FAULT_ENUM(name, bit, text) FAULT_##name = 1u << (bit),
 enum joint_fault { FAULT_LIST(FAULT_ENUM) };
 

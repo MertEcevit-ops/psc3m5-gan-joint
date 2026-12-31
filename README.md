@@ -110,7 +110,7 @@ motor draws at most 37 A from the battery in the simulation.
 
 ```bash
 ./build.sh          # firmware: 94 KB flash, 18 KB RAM
-./build.sh test     # 35 tests on the PC
+./build.sh test     # 36 tests on the PC
 ./build.sh board    # test program for the first power-up
 ```
 
@@ -131,14 +131,30 @@ give a 25 A error when they are read too early. Results with the example motor:
 
 ## CAN
 
-Classic CAN, 1 Mbit/s, node 1, answers go to ID 0. `limits.h` holds the ranges and must match the master.
+Classic CAN, 1 Mbit/s. Frames, temperature and error codes are those of the CubeMars AK actuators in MIT mode
+([manual V1.0.17](https://www.cubemars.com/images/file/20250522/1747899365958473.pdf)), so a master written for them only needs
+the ranges of this joint: position 12.5 rad, speed 25 rad/s, torque 110 Nm, kp 500, kd 5 (`limits.h`). Node 1 answers with its own
+ID 1; set `CAN_REPLY_ID` to 0 for a Mini Cheetah master.
 
 | frame | content |
 |---|---|
 | command, 8 bytes | position 16 bit, speed 12, kp 12, kd 12, torque 12 |
-| answer, 6 bytes | node, position 16 bit, speed 12, torque 12 |
+| answer, 8 bytes | node, position 16 bit, speed 12, torque 12, temperature + 40 deg C, error code |
 | `FF FF FF FF FF FF FF xx` | `FC` run, `FD` stop and clear faults, `FE` zero here, `FB` calibrate (**motor turns**) |
 | CAN FD, 20 bytes | the same five values as plain floats |
+
+| code | meaning | what triggers it here |
+|---|---|---|
+| 0 | no fault | |
+| 1 | motor too hot | winding sensor in J3 at 120 deg C: the torque is zero, the joint does not switch off |
+| 2 | over-current | phase current, hardware stop, open supply switch |
+| 3 / 4 | over- / undervoltage | above 60 V / below 20 V |
+| 5 | encoder | 5 bad frames in a row |
+| 6 | power stage too hot | 105 deg C at the half bridges |
+| 7 | motor blocked | found during the calibration only: holding still under load is normal for a robot joint |
+| 8 | the drive itself | not in the manual: ADC, current amplifier, control loop. `joint state` tells which |
+
+The temperature is the winding if a sensor is connected, else the power stage.
 
 Without a command for 20 ms the joint stops holding its position and only brakes softly.
 

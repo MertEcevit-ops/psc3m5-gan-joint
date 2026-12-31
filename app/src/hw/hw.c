@@ -26,7 +26,8 @@ void hw_pins_init(void)
 {
 	GATE_LIST(GATE_INIT_LOW)
 	PIN_OUTPUT(PIN_SUPPLY_SWITCH, 0u);
-	PIN_OUTPUT(PIN_BRIDGE_ENABLE, 0u);
+	PIN_OUTPUT(PIN_BRAKE, 0u);
+	Cy_GPIO_Pin_FastInit(PORT_NUM(PIN_SUPPLY_GOOD), CY_GPIO_DM_HIGHZ, 1u, HSIOM_SEL_GPIO); /* R51 pulls up */
 	PIN_OUTPUT(PIN_ENC_ENABLE_N, 0u);
 	PIN_OUTPUT(PIN_LED_RED, 0u);
 	Cy_GPIO_Pin_FastInit(PORT_NUM(PIN_FAULT_N), CY_GPIO_DM_PULLUP, 1u, P8_0_PERI_TR_IO_INPUT38);
@@ -154,21 +155,21 @@ static const cy_stc_hppass_sar_grp_t control_group = {
 	.dirSampMsk = BIT(ADC_CH_IU) | BIT(ADC_CH_IV) | BIT(ADC_CH_IW) | BIT(ADC_CH_VBUS),
 	.trig = CY_HPPASS_SAR_TRIG_0, .sampTime = CY_HPPASS_SAR_SAMP_TIME_0, .priority = true,
 };
-/* group 1: started by software, long sampling for the high-impedance NTC divider */
+/* group 1: started by software, long sampling for the high-impedance NTC dividers */
 static const cy_stc_hppass_sar_grp_t temperature_group = {
-	.muxSampMsk = BIT(ADC_MUX_TEMP),
+	.muxSampMsk = BIT(ADC_MUX_TEMP) | BIT(ADC_MUX_MOTOR_TEMP),
 	.trig = CY_HPPASS_SAR_TRIG_1, .sampTime = CY_HPPASS_SAR_SAMP_TIME_1, .priority = false,
 };
 static const cy_stc_hppass_sar_t adc_config = {
 	.vref = CY_HPPASS_SAR_VREF_VDDA,
 	.offsetCal = true, .linearCal = true, .gainCal = true, .aroute = true,
 	.dirSampEnMsk = BIT(ADC_CH_IU) | BIT(ADC_CH_IV) | BIT(ADC_CH_IW) | BIT(ADC_CH_VBUS),
-	.muxSampEnMsk = BIT(ADC_MUX_TEMP),
+	.muxSampEnMsk = BIT(ADC_MUX_TEMP) | BIT(ADC_MUX_MOTOR_TEMP),
 	.holdCount = 32u,
 	.sampTime = { 24u, 240u, 32u },      /* [ADC clocks]: 100 ns for currents, 1 us for the NTC */
 	.chan = { [ADC_CH_IU] = &current_channel, [ADC_CH_IV] = &current_channel,
 		  [ADC_CH_IW] = &current_channel, [ADC_CH_VBUS] = &plain_channel,
-		  [ADC_CH_TEMP] = &plain_channel },
+		  [ADC_CH_TEMP] = &plain_channel, [ADC_CH_MOTOR_TEMP] = &plain_channel },
 	.grp = { &control_group, &temperature_group },
 	.limit = { &current_window },
 };
@@ -211,8 +212,9 @@ static const cy_stc_scb_spi_config_t encoder_config = {
 
 void hw_encoder_init(void)
 {
-	/* one shared data wire: the chip only pulls it low, the pull-up makes the ones */
-	Cy_GPIO_Pin_FastInit(PORT_NUM(PIN_ENC_MOSI), CY_GPIO_DM_OD_DRIVESLOW, 1u, P5_0_SCB3_SPI_MOSI);
+	/* One shared data wire and no pull-up on the board, so MOSI drives both ways. While the encoder
+	 * answers we send ones: MOSI is then a 470 Ohm pull-up that the encoder easily pulls low.     */
+	Cy_GPIO_Pin_FastInit(PORT_NUM(PIN_ENC_MOSI), CY_GPIO_DM_STRONG_IN_OFF, 1u, P5_0_SCB3_SPI_MOSI);
 	Cy_GPIO_Pin_FastInit(PORT_NUM(PIN_ENC_MISO), CY_GPIO_DM_HIGHZ, 1u, P5_1_SCB3_SPI_MISO);
 	Cy_GPIO_Pin_FastInit(PORT_NUM(PIN_ENC_CLK), CY_GPIO_DM_STRONG_IN_OFF, 0u, P5_2_SCB3_SPI_CLK);
 	Cy_GPIO_Pin_FastInit(PORT_NUM(PIN_ENC_CS), CY_GPIO_DM_STRONG_IN_OFF, 1u, P5_3_SCB3_SPI_SELECT0);
@@ -257,8 +259,7 @@ void hw_start(void)
 	DWT->CYCCNT = 0u;
 	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
-	PIN_SET(PIN_SUPPLY_SWITCH, 1u);
-	PIN_SET(PIN_BRIDGE_ENABLE, 1u);           /* the gate signals are still low */
+	PIN_SET(PIN_SUPPLY_SWITCH, 1u);           /* takes ~0.2 s, then PIN_SUPPLY_GOOD rises */
 	hw_request_temperature();
 	Cy_HPPASS_SAR_Result_SetInterruptMask(CY_HPPASS_INTR_SAR_RESULT_GROUP_0);
 	IRQ_DIRECT_CONNECT(CONTROL_IRQ, 0, control_isr, IRQ_ZERO_LATENCY);
@@ -303,10 +304,22 @@ void hw_request_temperature(void)
 	Cy_HPPASS_SetFwTriggerPulse(BIT(1));
 }
 
-float hw_read_temperature(void)
+static float ntc_to_celsius(uint32_t counts)
 {
-	float share = CLAMP((float)HW_ADC(ADC_CH_TEMP) / ADC_COUNTS, 0.001f, 0.999f);
+	float share = CLAMP((float)counts / ADC_COUNTS, 0.001f, 0.999f);
 	float ohm = NTC_PULLUP_OHM * share / (1.0f - share);
 
 	return 1.0f / (1.0f / 298.15f + logf(ohm / NTC_R25_OHM) / NTC_BETA) - 273.15f;
+}
+
+float hw_read_temperature(void)
+{
+	return ntc_to_celsius(HW_ADC(ADC_CH_TEMP));
+}
+
+float hw_read_motor_temperature(void)
+{
+	uint32_t counts = HW_ADC(ADC_CH_MOTOR_TEMP);
+
+	return counts > NTC_OPEN_COUNTS ? NO_SENSOR_C : ntc_to_celsius(counts);
 }

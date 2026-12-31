@@ -13,7 +13,7 @@ struct sim {
 	/* timers */
 	double active[3], before[3], pending[3];
 	uint32_t sample_tick, pending_tick;
-	bool bridge_on, tripped, encoder_dead;
+	bool bridge_on, tripped, encoder_dead, supply_open;
 	/* results */
 	int adc[8];
 	uint16_t frame[2], next_frame[2];
@@ -36,6 +36,7 @@ void sim_encoder_request(void);
 #define HW_ENCODER_READ(a)       sim_encoder_read(a)
 #define HW_ENCODER_REQUEST()     sim_encoder_request()
 #define HW_PWM_WAS_STOPPED()     sim.tripped
+#define HW_SUPPLY_GOOD()         (!sim.supply_open)
 #define HW_PWM_ON()              do { sim.bridge_on = true; for (int k_ = 0; k_ < 3; k_++) { \
 					sim.pending[k_] = 0.5; } } while (0)
 #define HW_PWM_OFF()             (sim.bridge_on = false)

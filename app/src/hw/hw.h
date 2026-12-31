@@ -23,7 +23,7 @@
 #define CNT_ADC              259u   /* once per control period: "sample now"                    */
 
 /* pin macros: PIN_xxx is a name like P4_0, the library adds _PORT and _NUM to it */
-#define PORT_NUM(pin)        CONCAT(pin, _PORT), CONCAT(pin, _NUM)
+#define PORT_NUM(pin)        _CONCAT(pin, _PORT), _CONCAT(pin, _NUM)
 #define PIN_SET(pin, value)  Cy_GPIO_Write(PORT_NUM(pin), (value))
 
 #define HW_FAST_CODE         __ramfunc      /* RAM: no flash wait states, no jitter */
@@ -53,6 +53,8 @@ static ALWAYS_INLINE bool HW_ENCODER_READ(uint16_t *angle15)
 
 	return tli5012_decode(angle, safety, angle15);
 }
+
+#define HW_SUPPLY_GOOD()     (Cy_GPIO_Read(PORT_NUM(PIN_SUPPLY_GOOD)) != 0u)
 
 /* ---- STEP 4 and 5: the bridge -------------------------------------------------------------------- */
 #define HW_PWM_WAS_STOPPED()                                                                     \
@@ -86,6 +88,7 @@ void hw_protection_init(void);      /* 5: who may stop the PWM without a CPU  */
 void hw_start(void);                /* 6: interrupt on, all timers at once    */
 
 void hw_request_temperature(void);
-float hw_read_temperature(void);
+float hw_read_temperature(void);         /* power stage                                     */
+float hw_read_motor_temperature(void);   /* winding, or NO_SENSOR_C                         */
 
 #endif

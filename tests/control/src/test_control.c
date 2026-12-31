@@ -379,6 +379,55 @@ FAULT_TEST(over_voltage, sim.vbus = 62.0, FAULT_OVER_VOLTAGE)
 FAULT_TEST(under_voltage, sim.vbus = 15.0, FAULT_UNDER_VOLTAGE)
 FAULT_TEST(encoder_lost, sim.encoder_dead = true, FAULT_ENCODER)
 FAULT_TEST(too_hot, joint.temp_c = 120.0f, FAULT_OVER_TEMP)
+FAULT_TEST(supply_switch_opened, sim.supply_open = true, FAULT_SUPPLY_SWITCH)
+
+ZTEST(control, test_no_start_before_the_supply_switch_is_closed)
+{
+	IDLE_AND_CALIBRATED();
+	sim.supply_open = true;
+	joint.request = REQ_RUN;
+	sim_run(0.01);
+	zassert_equal(joint.mode, MODE_IDLE);
+	zassert_false(sim.bridge_on);
+	zassert_false(joint.supply_restart);
+	joint.request = REQ_IDLE;                   /* `stop` asks for a restart of the switch */
+	sim_run(0.001);
+	zassert_true(joint.supply_restart);
+	sim.supply_open = false;
+	joint.request = REQ_RUN;
+	sim_run(0.001);
+	zassert_equal(joint.mode, MODE_RUN);
+}
+
+ZTEST(control, test_short_dip_of_supply_good_is_ignored)
+{
+	IDLE_AND_CALIBRATED();
+	joint.request = REQ_RUN;
+	RUN_WITH(0.05, .kp = 0);
+	sim.supply_open = true;
+	sim_run(3.0 / CONTROL_HZ);
+	sim.supply_open = false;
+	RUN_WITH(0.01, .kp = 0);
+	zassert_equal(joint.mode, MODE_RUN, "faults %x", joint.faults);
+}
+
+ZTEST(control, test_hot_winding_takes_the_torque_away)
+{
+	IDLE_AND_CALIBRATED();
+	sim.blocked = true;
+	joint.request = REQ_RUN;
+	RUN_WITH(0.05, .t_ff = 30.0f);
+	float cold = joint.iq_ref;
+
+	zassert_true(cold > 10.0f);
+	joint.motor_temp_c = NO_SENSOR_C;           /* nothing in the plug: no change */
+	RUN_WITH(0.02, .t_ff = 30.0f);
+	zassert_within(joint.iq_ref, cold, 0.01f);
+	joint.motor_temp_c = MOTOR_TEMP_MAX_C + 1.0f;
+	RUN_WITH(0.02, .t_ff = 30.0f);
+	zassert_within(joint.iq_ref, 0.0f, 0.01f);
+	zassert_equal(joint.mode, MODE_RUN);
+}
 
 ZTEST(control, test_fault_is_cleared_only_by_stop)
 {

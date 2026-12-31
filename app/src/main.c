@@ -1,7 +1,7 @@
 /*
  * main.c - START READING HERE. Boot from top to bottom, then the slow loop.
  *
- *   main()          boot, then 1000 x per second: temperature, lamps, flash, watchdog of the loop
+ *   main()          boot, then 1000 x per second: temperatures, brake, supply switch, lamp, flash, watchdog
  *   fast_loop()     25 000 x per second in an interrupt: the motor            (fast_loop.c)
  *   can_mit.c       a CAN frame arrives: new command in, position out
  *   shell.c         `joint ...` commands on the serial port
@@ -37,12 +37,29 @@ int main(void)
 
 	/* ===== slow loop: everything that has time =================================================== */
 	uint32_t last_loops = 0u;
+	uint32_t supply_off_at = 0u;                /* when the supply switch was last (re)started */
 
 	for (uint32_t now_ms = 0u;; now_ms++) {
 		k_msleep(1);
 
+		/* the holding brake is open only while the motor holds the joint */
+		PIN_SET(PIN_BRAKE, joint.mode == MODE_CALIBRATE || joint.mode == MODE_RUN);
+
+		/* `stop` with an open supply switch: off, wait, on again. That unlocks the LM5069. */
+		if (HW_SUPPLY_GOOD() || joint.mode != MODE_IDLE) {
+			joint.supply_restart = false; /* it closed by itself: never cut a running joint */
+		}
+		if (joint.supply_restart && now_ms - supply_off_at >= SUPPLY_RETRY_MS) {
+			joint.supply_restart = false;
+			supply_off_at = now_ms;
+			PIN_SET(PIN_SUPPLY_SWITCH, 0u);
+			LOG_WRN("supply switch was open: restarting it");
+		} else if (now_ms - supply_off_at == SUPPLY_OFF_MS) {
+			PIN_SET(PIN_SUPPLY_SWITCH, 1u);
+		}
 		EVERY_MS(10) {
 			joint.temp_c = hw_read_temperature();
+			joint.motor_temp_c = hw_read_motor_temperature();
 			hw_request_temperature();
 		}
 		EVERY_MS(100) {

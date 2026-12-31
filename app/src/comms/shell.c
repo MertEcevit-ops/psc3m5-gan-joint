@@ -23,6 +23,10 @@ static int cmd_state(const struct shell *sh, size_t argc, char **argv)
 	PRINT("current U %d V %d W %d mA, id %d iq %d mA", MILLI(joint.iu), MILLI(joint.iv),
 	      MILLI(joint.iw), MILLI(joint.id), MILLI(joint.iq));
 	PRINT("supply %d mV, bridge %d mC", MILLI(joint.vbus), MILLI(joint.temp_c));
+	PRINT("supply switch %s", joint.supply_bad_loops ? "OPEN" : "closed");
+	if (joint.motor_temp_c > NO_SENSOR_C) {
+		PRINT("motor winding %d mC", MILLI(joint.motor_temp_c));
+	}
 	PRINT("motor winding at %d %% of its heat limit", (int)(joint.motor_heat * 100.0f));
 	PRINT("fast loop %u cycles, worst %u of %u", joint.loop_cycles, joint.loop_cycles_max,
 	      CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC / CONTROL_HZ);

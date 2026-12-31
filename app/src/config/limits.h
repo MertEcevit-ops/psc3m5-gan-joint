@@ -31,6 +31,13 @@
 /* ---- temperature [deg C] ------------------------------------------------------------------------ */
 #define TEMP_FADE_C          85.0f      /* torque is faded out from here to TEMP_MAX_C          */
 #define TEMP_MAX_C           105.0f
+#define MOTOR_TEMP_FADE_C    100.0f     /* the same for the winding, if a sensor is in plug J3  */
+#define MOTOR_TEMP_MAX_C     120.0f     /* no fault: the torque is simply zero from here on     */
+
+/* ---- supply switch LM5069: opens by itself above 55 A and then stays open ------------------------- */
+#define SUPPLY_BAD_LOOPS     5          /* open for this many control loops = fault             */
+#define SUPPLY_OFF_MS        50         /* off time that unlocks it: C4 (10 nF) needs 15 ms     */
+#define SUPPLY_RETRY_MS      1000       /* at most one restart per second                       */
 
 /* ---- lost command: hold no position, only brake softly ------------------------------------------ */
 #define COMMAND_TIMEOUT_MS   20

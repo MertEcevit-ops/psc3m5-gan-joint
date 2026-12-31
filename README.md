@@ -17,7 +17,14 @@ Infineon's humanoid joint board [REF_HUMA_MTR_48V_25A](https://www.infineon.com/
 | power stage per phase | 1 x IGJ022H10SA2 GaN half bridge | **2 x TI [LMG2100R044](https://www.ti.com/product/LMG2100R044) in parallel** (100 V, 35 A, 4.4 mOhm), same gate signals |
 | current sensing | 2 x TLE49771 magnetic sensors | **3 x INA241A4** with a 0.2 mOhm shunt in each motor wire |
 
-Pins, clocks and the encoder (TLI5012B) are as on Infineon's board.
+Clocks, encoder (TLI5012B) and most pins are as on Infineon's board. Own parts of this board (rev 0.4), all in `board.h`:
+
+| | pin | what the firmware does with it |
+|---|---|---|
+| supply switch LM5069 | P0.1 on, P1.0 good | starts the motor only when the switch is closed, stops when it opens, `joint stop` unlocks it |
+| holding brake, 12 V | P0.0 | released while calibrating and running |
+| NTC in the motor winding | plug J3 | fades the torque out from 100 to 120 deg C; works without a sensor too |
+| encoder data | P5.0 through 470 Ohm | drives ones while the encoder answers: the board has no pull-up |
 
 **Example motor: [CubeMars AKE90-8 KV35](https://img.cubemars.com/products/cubemars-product-parameter/AKE90-8-KV35.pdf)**,
 a motor with an 8:1 planetary gear and no electronics of its own. Put your motor into `motor.h`.
@@ -93,13 +100,14 @@ This works for at most one blind phase, so a quarter switching period must be lo
 compile otherwise.
 
 **Stopping without the CPU.** Two paths switch all six gates off in hardware: the ADC checks every current sample against
-a window (65 A), and the fault pin P8.0 goes straight to the PWM timers. The supply switch (LM5069) opens by itself above 55 A.
+a window (65 A), and the fault pin P8.0 goes straight to the PWM timers. The supply switch (LM5069) opens by itself above 55 A
+and stays open; the supply voltage is measured before it and does not show that, so the loop watches its "good" pin.
 
 ## Build and test
 
 ```bash
-./build.sh          # firmware: 93 KB flash, 18 KB RAM
-./build.sh test     # 29 tests on the PC
+./build.sh          # firmware: 94 KB flash, 18 KB RAM
+./build.sh test     # 33 tests on the PC
 ./build.sh board    # test program for the first power-up
 ```
 
@@ -116,7 +124,7 @@ give a 25 A error when they are read too early. Results with the example motor:
 | 89 % modulation (19 rad/s) | one blind amplifier in every loop, never two, no wrong current used |
 | heat model at rated current | follows the exact solution, never above 100 % |
 | motor at its heat limit | 29 A turning, 24 A holding still at rotor angle 0 |
-| lost master, over- and undervoltage, dead encoder, hot bridge, hardware stop | stops or brakes as intended |
+| lost master, over- and undervoltage, dead encoder, hot bridge, hardware stop, open supply switch | stops or brakes as intended |
 
 ## CAN
 
@@ -133,7 +141,7 @@ Without a command for 20 ms the joint stops holding its position and only brakes
 
 ## First power-up
 
-1. No motor, bench supply 24 V / 0.1 A. Run the board test (`./build.sh board`); all 9 steps have to pass.
+1. No motor, bench supply 24 V / 0.1 A. Run the board test (`./build.sh board`); all 10 steps have to pass.
 2. Step 9 switches the bridge on: measure the dead time at both paralleled bridges of each phase with a scope. Raise
    `DEADTIME_PARALLEL_NS` if they overlap, lower it only when both are clearly apart.
 3. Short the fault input P8.0 to ground through 1 kOhm: `joint state` must report a hardware stop.
@@ -149,11 +157,14 @@ Without a command for 20 ms the joint stops holding its position and only brakes
 - One shunt per phase cannot show how the current splits between the two bridges. Their own current outputs could.
 - CPU load is estimated from the code (about 1100 instructions of 7200 cycles per loop), not measured.
   `joint state` shows the real number.
-- The heat of the winding is calculated, not measured, and its three numbers in `motor.h` are estimates. Measure them
-  before you rely on this protection, or wire up a winding sensor.
+- Without a sensor in J3 the heat of the winding is calculated, and its three numbers in `motor.h` are estimates. Measure them
+  before you rely on this protection, or connect a winding sensor (10 k, B 3950; else change `board.h`).
 - After power-up the firmware assumes a half-warm motor (`HEAT_AT_START`). Switching a hot joint off and on fools it.
 - The magnet of the encoder has to sit on the motor shaft, before the gearbox.
-- No field weakening, no cogging compensation, no brake output yet.
+- The TLI5012B wants 130 ns between command and answer. The SPI sends its three words without a pause: check that on a
+  scope, and lower the SPI clock if the encoder reports errors.
+- The brake opens at the same moment the motor takes over; its opening time is not waited for.
+- No field weakening, no cogging compensation.
 
 ## Sources
 

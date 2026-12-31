@@ -84,12 +84,17 @@ HW_FAST_CODE void fast_loop(void)
 	/* ===== STEP 4: is everything healthy? ====================================================== */
 	FAULT_IF(HW_PWM_WAS_STOPPED(), HW_TRIP);
 	FAULT_IF(j->vbus > VBUS_MAX_V, OVER_VOLTAGE);
+	/* vbus is measured before the supply switch and stays normal when that opens: ask the switch */
+	bool supply_good = HW_SUPPLY_GOOD();
+
+	j->supply_bad_loops = supply_good ? 0 : j->supply_bad_loops + 1;
 	if (j->mode >= MODE_CALIBRATE) {
 		FAULT_IF(MAX3(fabsf(j->iu), fabsf(j->iv), fabsf(j->iw)) > I_TRIP_A, OVER_CURRENT);
 		FAULT_IF(j->vbus < VBUS_MIN_V, UNDER_VOLTAGE);
 		FAULT_IF(j->temp_c > TEMP_MAX_C, OVER_TEMP);
 		FAULT_IF(j->encoder_errors >= ENCODER_MAX_ERRORS, ENCODER);
 		FAULT_IF(j->overruns >= OVERRUN_MAX, OVERRUN);
+		FAULT_IF(j->supply_bad_loops >= SUPPLY_BAD_LOOPS, SUPPLY_SWITCH);
 	}
 
 	/* how warm is the motor winding? (no sensor there: calculated from the current) */
@@ -120,12 +125,13 @@ HW_FAST_CODE void fast_loop(void)
 		j->faults = 0;                      /* leaving is what clears a fault */
 		j->overruns = 0;
 		j->encoder_errors = 0;
+		j->supply_restart = !supply_good;
 		ENTER(MODE_IDLE);
 	} else if (j->mode == MODE_IDLE && request == REQ_ZERO) {
 		j->zero_pos += j->pos;
 		j->save_calibration = true;
-	} else if (j->mode == MODE_IDLE && (request == REQ_CALIBRATE ||
-					    (request == REQ_RUN && j->calibrated))) {
+	} else if (j->mode == MODE_IDLE && supply_good &&
+		   (request == REQ_CALIBRATE || (request == REQ_RUN && j->calibrated))) {
 		j->vd_int = 0.0f;
 		j->vq_int = 0.0f;
 		j->du = 0.5f;
@@ -239,6 +245,7 @@ HW_FAST_CODE void fast_loop(void)
 		float limit = I_HOT_A + (I_LIMIT_A - I_HOT_A) * FADE_OUT(j->motor_heat, HEAT_FADE, 1.0f);
 
 		limit *= FADE_OUT(j->temp_c, TEMP_FADE_C, TEMP_MAX_C);
+		limit *= FADE_OUT(j->motor_temp_c, MOTOR_TEMP_FADE_C, MOTOR_TEMP_MAX_C);
 
 		j->id_ref = 0.0f;
 		j->iq_ref = CLAMP(torque / (KT_NM_PER_A * GEAR_RATIO), -limit, limit);

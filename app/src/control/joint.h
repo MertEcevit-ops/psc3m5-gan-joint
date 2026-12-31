@@ -28,9 +28,12 @@ enum joint_request { REQ_NONE = 0, REQ_RUN, REQ_IDLE, REQ_CALIBRATE, REQ_ZERO };
 	X(OVERRUN,        7, "control loop too slow")                                            \
 	X(NOT_A_NUMBER,   8, "calculation went wrong")                                           \
 	X(CALIBRATION,    9, "calibration failed: motor blocked or wrong pole pairs")            \
-	X(ANALOG,        10, "ADC did not start")
+	X(ANALOG,        10, "ADC did not start")                                                \
+	X(SUPPLY_SWITCH, 11, "supply switch open: over-current, or still starting")
 #define FAULT_ENUM(name, bit, text) FAULT_##name = 1u << (bit),
 enum joint_fault { FAULT_LIST(FAULT_ENUM) };
+
+#define NO_SENSOR_C          (-273.0f)
 
 struct mit_command { float p, v, kp, kd, t_ff; }; /* rad, rad/s, Nm/rad, Nm s/rad, Nm */
 
@@ -49,6 +52,7 @@ struct joint {
 
 	/* measured */
 	float iu, iv, iw, id, iq, vbus, temp_c;
+	float motor_temp_c;                    /* winding; NO_SENSOR_C without one     */
 	float theta, omega;                    /* motor shaft [rad in 0..2pi, rad/s] */
 	int32_t turns;
 	float pos, vel, torque;                /* joint output [rad, rad/s, Nm]      */
@@ -80,6 +84,8 @@ struct joint {
 
 	/* health */
 	uint32_t encoder_errors, overruns, encoder_errors_total;
+	uint32_t supply_bad_loops;             /* control loops since the supply switch opened */
+	volatile bool supply_restart;          /* the slow loop shall unlock the supply switch */
 	uint32_t loop_cycles, loop_cycles_max; /* CPU clock cycles of one fast loop */
 };
 

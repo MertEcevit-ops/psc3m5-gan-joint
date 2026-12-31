@@ -91,6 +91,8 @@ ZTEST(board, test_5_supply_voltage_is_plausible)
 ZTEST(board, test_5b_supply_switch_is_closed)
 {
 	zassert_true(HW_SUPPLY_GOOD(), "LM5069 did not start: measure VM and its TIMER pin");
+	zassert_within(joint.vbus, joint.vbat, 1.0f, "bridge %d mV, battery %d mV",
+		       (int)(joint.vbus * 1000.0f), (int)(joint.vbat * 1000.0f));
 	TC_PRINT("bridge %d mC, motor winding %d mC (-273000 = no sensor in J3)\n",
 		 (int)(hw_read_temperature() * 1000.0f), (int)(hw_read_motor_temperature() * 1000.0f));
 }

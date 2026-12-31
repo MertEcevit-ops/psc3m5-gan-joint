@@ -133,7 +133,7 @@ void hw_timers_init(void)
 }
 
 /* ================================================================================================= */
-/* 3: ADC - three currents and the supply at the same instant, temperature when asked                */
+/* 3: ADC - three currents and both voltages at the same instant, temperature when asked                */
 /* ================================================================================================= */
 #define TRIP_COUNTS          ((int32_t)(I_TRIP_A / AMPS_PER_COUNT))
 
@@ -152,23 +152,24 @@ static const cy_stc_hppass_sar_chan_t plain_channel = {
 };
 /* group 0: started by CNT_ADC. All its samplers hold at the same moment. */
 static const cy_stc_hppass_sar_grp_t control_group = {
-	.dirSampMsk = BIT(ADC_CH_IU) | BIT(ADC_CH_IV) | BIT(ADC_CH_IW) | BIT(ADC_CH_VBUS),
+	.dirSampMsk = BIT(ADC_CH_IU) | BIT(ADC_CH_IV) | BIT(ADC_CH_IW) | BIT(ADC_CH_VBUS) | BIT(ADC_CH_VBAT),
 	.trig = CY_HPPASS_SAR_TRIG_0, .sampTime = CY_HPPASS_SAR_SAMP_TIME_0, .priority = true,
 };
 /* group 1: started by software, long sampling for the high-impedance NTC dividers */
 static const cy_stc_hppass_sar_grp_t temperature_group = {
-	.muxSampMsk = BIT(ADC_MUX_TEMP) | BIT(ADC_MUX_MOTOR_TEMP),
+	.muxSampMsk = BIT(ADC_MUX_TEMP) | BIT(ADC_MUX_TEMP2) | BIT(ADC_MUX_MOTOR_TEMP),
 	.trig = CY_HPPASS_SAR_TRIG_1, .sampTime = CY_HPPASS_SAR_SAMP_TIME_1, .priority = false,
 };
 static const cy_stc_hppass_sar_t adc_config = {
 	.vref = CY_HPPASS_SAR_VREF_VDDA,
 	.offsetCal = true, .linearCal = true, .gainCal = true, .aroute = true,
-	.dirSampEnMsk = BIT(ADC_CH_IU) | BIT(ADC_CH_IV) | BIT(ADC_CH_IW) | BIT(ADC_CH_VBUS),
-	.muxSampEnMsk = BIT(ADC_MUX_TEMP) | BIT(ADC_MUX_MOTOR_TEMP),
+	.dirSampEnMsk = BIT(ADC_CH_IU) | BIT(ADC_CH_IV) | BIT(ADC_CH_IW) | BIT(ADC_CH_VBUS) | BIT(ADC_CH_VBAT),
+	.muxSampEnMsk = BIT(ADC_MUX_TEMP) | BIT(ADC_MUX_TEMP2) | BIT(ADC_MUX_MOTOR_TEMP),
 	.holdCount = 32u,
 	.sampTime = { 24u, 240u, 32u },      /* [ADC clocks]: 100 ns for currents, 1 us for the NTC */
 	.chan = { [ADC_CH_IU] = &current_channel, [ADC_CH_IV] = &current_channel,
 		  [ADC_CH_IW] = &current_channel, [ADC_CH_VBUS] = &plain_channel,
+		  [ADC_CH_VBAT] = &plain_channel, [ADC_CH_TEMP2] = &plain_channel,
 		  [ADC_CH_TEMP] = &plain_channel, [ADC_CH_MOTOR_TEMP] = &plain_channel },
 	.grp = { &control_group, &temperature_group },
 	.limit = { &current_window },
@@ -314,7 +315,14 @@ static float ntc_to_celsius(uint32_t counts)
 
 float hw_read_temperature(void)
 {
-	return ntc_to_celsius(HW_ADC(ADC_CH_TEMP));
+	float uv = ntc_to_celsius(HW_ADC(ADC_CH_TEMP)), vw = ntc_to_celsius(HW_ADC(ADC_CH_TEMP2));
+
+	return MAX2(uv, vw);
+}
+
+float hw_read_battery(void)
+{
+	return (float)HW_ADC(ADC_CH_VBAT) * VOLTS_PER_COUNT;
 }
 
 float hw_read_motor_temperature(void)

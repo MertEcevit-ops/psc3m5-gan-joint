@@ -1,7 +1,7 @@
 /*
  * board.h - what is soldered on the board.
  *
- * Written for the GaN joint board rev 0.4. Its pin map follows Infineon's REF_HUMA_MTR_48V_25A
+ * Written for the GaN joint board rev 0.5. Its pin map follows Infineon's REF_HUMA_MTR_48V_25A
  * (PSC3M5FDS2LHQ1, 256 KB flash).
  * Power stage: TI LMG2100R044 GaN half bridges, TWO IN PARALLEL per phase.
  * Current sense: one shunt + INA241 in the wire of each phase, instead of the TMR sensors.
@@ -25,8 +25,8 @@
 #define VOLTS_PER_COUNT      (ADC_VREF / (ADC_COUNTS * VBUS_DIVIDER))
 #define CURRENT_RANGE_A      ((ADC_VREF * 0.5f - INA241_SWING_MARGIN) / (SHUNT_OHM * INA241_GAIN))
 
-/* ---- two NTCs, each with a 10 k pull-up: TH1 next to the half bridges, and plug J3 for one in the
- * motor winding. Nothing in J3 reads as "colder than possible".                                  */
+/* ---- three NTCs, each with a 10 k pull-up: TH1 between the half bridges of U and V, TH2 between V
+ * and W, and plug J3 for one in the motor winding. Nothing in J3 reads as "colder than possible".                                  */
 #define NTC_R25_OHM          10000.0f
 #define NTC_BETA             3950.0f
 #define NTC_PULLUP_OHM       10000.0f
@@ -58,9 +58,12 @@
 #define ADC_CH_IU            0
 #define ADC_CH_IV            1
 #define ADC_CH_IW            2
-#define ADC_CH_VBUS          4
+#define ADC_CH_VBUS          3      /* bridge voltage, behind the supply switch                */
+#define ADC_CH_VBAT          4      /* battery voltage, before it                              */
 #define ADC_MUX_TEMP         2      /* muxed sampler 2, input 0 = channel 20                   */
 #define ADC_CH_TEMP          20
+#define ADC_MUX_TEMP2        1      /* muxed sampler 1, input 0 = channel 16                   */
+#define ADC_CH_TEMP2         16
 #define ADC_MUX_MOTOR_TEMP   0      /* muxed sampler 0, input 0 = channel 12                   */
 #define ADC_CH_MOTOR_TEMP    12
 

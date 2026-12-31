@@ -411,6 +411,24 @@ ZTEST(control, test_short_dip_of_supply_good_is_ignored)
 	zassert_equal(joint.mode, MODE_RUN, "faults %x", joint.faults);
 }
 
+ZTEST(control, test_battery_current_stays_below_the_supply_switch)
+{
+	float most = 0.0f;
+
+	IDLE_AND_CALIBRATED();
+	sim.inertia *= 20.0;                        /* accelerate slowly, through all speeds */
+	joint.request = REQ_RUN;
+	for (double end = sim.t + 1.0; sim.t < end;) {
+		COMMAND(.t_ff = 105.0f);
+		sim_run(0.0005);
+		most = MAX2(most, 1.5f * (joint.vd * joint.id + joint.vq * joint.iq) / joint.vbus);
+	}
+	TC_PRINT("largest battery current %d mA\n", (int)(most * 1000.0f));
+	/* The weakest LM5069 opens at 48.5 A. A motor with less inductance may need a limit here. */
+	zassert_true(most > 25.0f && most < 43.0f);
+	zassert_equal(joint.faults, 0, "faults %x", joint.faults);
+}
+
 ZTEST(control, test_hot_winding_takes_the_torque_away)
 {
 	IDLE_AND_CALIBRATED();

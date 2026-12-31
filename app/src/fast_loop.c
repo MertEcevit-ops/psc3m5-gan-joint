@@ -84,7 +84,7 @@ HW_FAST_CODE void fast_loop(void)
 	/* ===== STEP 4: is everything healthy? ====================================================== */
 	FAULT_IF(HW_PWM_WAS_STOPPED(), HW_TRIP);
 	FAULT_IF(j->vbus > VBUS_MAX_V, OVER_VOLTAGE);
-	/* vbus is measured before the supply switch and stays normal when that opens: ask the switch */
+	/* the capacitors keep vbus up for a while after the supply switch opened: ask the switch itself */
 	bool supply_good = HW_SUPPLY_GOOD();
 
 	j->supply_bad_loops = supply_good ? 0 : j->supply_bad_loops + 1;

@@ -58,6 +58,7 @@ int main(void)
 			PIN_SET(PIN_SUPPLY_SWITCH, 1u);
 		}
 		EVERY_MS(10) {
+			joint.vbat = hw_read_battery();
 			joint.temp_c = hw_read_temperature();
 			joint.motor_temp_c = hw_read_motor_temperature();
 			hw_request_temperature();

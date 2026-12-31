@@ -51,7 +51,7 @@ struct joint {
 	uint32_t mode_loops;                   /* control loops since the mode was entered */
 
 	/* measured */
-	float iu, iv, iw, id, iq, vbus, temp_c;
+	float iu, iv, iw, id, iq, vbus, vbat, temp_c;
 	float motor_temp_c;                    /* winding; NO_SENSOR_C without one     */
 	float theta, omega;                    /* motor shaft [rad in 0..2pi, rad/s] */
 	int32_t turns;

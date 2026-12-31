@@ -22,7 +22,8 @@ static int cmd_state(const struct shell *sh, size_t argc, char **argv)
 	      MILLI(joint.vel), MILLI(joint.torque));
 	PRINT("current U %d V %d W %d mA, id %d iq %d mA", MILLI(joint.iu), MILLI(joint.iv),
 	      MILLI(joint.iw), MILLI(joint.id), MILLI(joint.iq));
-	PRINT("supply %d mV, bridge %d mC", MILLI(joint.vbus), MILLI(joint.temp_c));
+	PRINT("battery %d mV, bridge %d mV, %d mC", MILLI(joint.vbat), MILLI(joint.vbus),
+	      MILLI(joint.temp_c));
 	PRINT("supply switch %s", joint.supply_bad_loops ? "OPEN" : "closed");
 	if (joint.motor_temp_c > NO_SENSOR_C) {
 		PRINT("motor winding %d mC", MILLI(joint.motor_temp_c));

@@ -17,11 +17,13 @@ Infineon's humanoid joint board [REF_HUMA_MTR_48V_25A](https://www.infineon.com/
 | power stage per phase | 1 x IGJ022H10SA2 GaN half bridge | **2 x TI [LMG2100R044](https://www.ti.com/product/LMG2100R044) in parallel** (100 V, 35 A, 4.4 mOhm), same gate signals |
 | current sensing | 2 x TLE49771 magnetic sensors | **3 x INA241A4** with a 0.2 mOhm shunt in each motor wire |
 
-Clocks, encoder (TLI5012B) and most pins are as on Infineon's board. Own parts of this board (rev 0.4), all in `board.h`:
+Clocks, encoder (TLI5012B) and most pins are as on Infineon's board. Own parts of this board (rev 0.5), all in `board.h`:
 
 | | pin | what the firmware does with it |
 |---|---|---|
 | supply switch LM5069 | P0.1 on, P1.0 good | starts the motor only when the switch is closed, stops when it opens, `joint stop` unlocks it |
+| bridge voltage, battery voltage | AN_A3, AN_A4 | controls with the first, shows both |
+| two NTCs at the half bridges | AN_B6, AN_B5 | the hotter one counts |
 | holding brake, 12 V | P0.0 | released while calibrating and running |
 | NTC in the motor winding | plug J3 | fades the torque out from 100 to 120 deg C; works without a sensor too |
 | encoder data | P5.0 through 470 Ohm | drives ones while the encoder answers: the board has no pull-up |
@@ -101,13 +103,14 @@ compile otherwise.
 
 **Stopping without the CPU.** Two paths switch all six gates off in hardware: the ADC checks every current sample against
 a window (65 A), and the fault pin P8.0 goes straight to the PWM timers. The supply switch (LM5069) opens by itself above 55 A
-and stays open; the supply voltage is measured before it and does not show that, so the loop watches its "good" pin.
+and stays open, so the loop watches its "good" pin. The example
+motor draws at most 37 A from the battery in the simulation.
 
 ## Build and test
 
 ```bash
 ./build.sh          # firmware: 94 KB flash, 18 KB RAM
-./build.sh test     # 33 tests on the PC
+./build.sh test     # 34 tests on the PC
 ./build.sh board    # test program for the first power-up
 ```
 

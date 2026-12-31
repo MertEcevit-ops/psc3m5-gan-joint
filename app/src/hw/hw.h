@@ -88,7 +88,8 @@ void hw_protection_init(void);      /* 5: who may stop the PWM without a CPU  */
 void hw_start(void);                /* 6: interrupt on, all timers at once    */
 
 void hw_request_temperature(void);
-float hw_read_temperature(void);         /* power stage                                     */
+float hw_read_temperature(void);         /* power stage, the hotter of two sensors          */
+float hw_read_battery(void);
 float hw_read_motor_temperature(void);   /* winding, or NO_SENSOR_C                         */
 
 #endif

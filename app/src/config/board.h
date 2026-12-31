@@ -19,14 +19,13 @@
 #define ADC_VREF             3.3f
 #define ADC_COUNTS           4096.0f
 #define ADC_MID_COUNTS       2048
-#define VBUS_DIVIDER         (12.0f / (220.0f + 12.0f)) /* R45, R46. BEFORE the supply switch: use
-							  * PIN_SUPPLY_GOOD to know about the bridge */
+#define VBUS_DIVIDER         (12.0f / (220.0f + 12.0f)) /* 220 k and 12 k, the same twice      */
 #define AMPS_PER_COUNT       (ADC_VREF / (ADC_COUNTS * SHUNT_OHM * INA241_GAIN))
 #define VOLTS_PER_COUNT      (ADC_VREF / (ADC_COUNTS * VBUS_DIVIDER))
 #define CURRENT_RANGE_A      ((ADC_VREF * 0.5f - INA241_SWING_MARGIN) / (SHUNT_OHM * INA241_GAIN))
 
 /* ---- three NTCs, each with a 10 k pull-up: TH1 between the half bridges of U and V, TH2 between V
- * and W, and plug J3 for one in the motor winding. Nothing in J3 reads as "colder than possible".                                  */
+ * and W, and plug J3 for one in the motor winding. Nothing in J3 reads as "colder than possible".  */
 #define NTC_R25_OHM          10000.0f
 #define NTC_BETA             3950.0f
 #define NTC_PULLUP_OHM       10000.0f

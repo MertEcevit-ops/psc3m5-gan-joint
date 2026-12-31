@@ -29,6 +29,16 @@
 #define HW_FAST_CODE         __ramfunc      /* RAM: no flash wait states, no jitter */
 #define HW_CYCLES()          (DWT->CYCCNT)
 
+/* For the slow loop: a few instructions the fast loop must not interrupt. Zephyr's own locks do not
+ * stop it (zero latency), this does. Keep it far below one control period.                        */
+#define WITHOUT_FAST_LOOP(...)                                                                   \
+	do {                                                                                     \
+		uint32_t primask_ = __get_PRIMASK();                                             \
+		__disable_irq();                                                                 \
+		__VA_ARGS__                                                                      \
+		__set_PRIMASK(primask_);                                                         \
+	} while (0)
+
 /* ---- STEP 2 ------------------------------------------------------------------------------------ */
 #define HW_ADC(channel)      Cy_HPPASS_SAR_Result_ChannelRead(channel)
 

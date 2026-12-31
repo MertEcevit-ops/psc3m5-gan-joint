@@ -47,7 +47,7 @@ struct joint {
 	/* state */
 	volatile enum joint_mode mode;
 	volatile uint32_t faults;
-	uint32_t loops;
+	volatile uint32_t loops;
 	uint32_t mode_loops;                   /* control loops since the mode was entered */
 
 	/* measured */

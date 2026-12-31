@@ -110,7 +110,7 @@ motor draws at most 37 A from the battery in the simulation.
 
 ```bash
 ./build.sh          # firmware: 94 KB flash, 18 KB RAM
-./build.sh test     # 34 tests on the PC
+./build.sh test     # 35 tests on the PC
 ./build.sh board    # test program for the first power-up
 ```
 

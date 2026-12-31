@@ -126,6 +126,7 @@ void sim_run(double seconds)
 		/* period boundary: the timers take over what the last loop wrote */
 		memcpy(sim.before, sim.active, sizeof(sim.active));
 		memcpy(sim.active, sim.pending, sizeof(sim.active));
+		memcpy(sim.pending, sim.before, sizeof(sim.active));
 		sim.switches += sim.sample_tick != sim.pending_tick;
 		sim.sample_tick = sim.pending_tick;
 
@@ -138,7 +139,12 @@ void sim_run(double seconds)
 		sample(peak);
 		sim.id_at_sample = sim.id;
 		memcpy(sim.frame, sim.next_frame, sizeof(sim.frame));
+		bool was_on = sim.bridge_on;
+
 		fast_loop();
+		for (int k = 0; k < 3 && sim.bridge_on && !was_on; k++) {
+			sim.wrong_start = fmax(sim.wrong_start, fabs(sim.active[k] - 0.5));
+		}
 		advance(T_CONTROL - first, sim.active, SUBSTEPS);
 	}
 }

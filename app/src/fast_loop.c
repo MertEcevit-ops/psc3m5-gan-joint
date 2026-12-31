@@ -178,6 +178,11 @@ HW_FAST_CODE void fast_loop(void)
 
 	case MODE_IDLE:
 	case MODE_FAULT:
+		/* The timers run on and exchange old and new values: write both sides neutral, so that
+		 * the next start does not begin with the duties of the last run.                     */
+		HW_PWM_SET_DUTIES(0.5f, 0.5f, 0.5f);
+		HW_SAMPLE_AT(SAMPLE_VALLEY_TICK);
+		j->sample_peak = false;
 		goto finish;
 
 	case MODE_CALIBRATE: { /* pull the rotor with a slowly turning current: hold, forward, back */

@@ -447,6 +447,27 @@ ZTEST(control, test_hot_winding_takes_the_torque_away)
 	zassert_equal(joint.mode, MODE_RUN);
 }
 
+/* The timers keep running while the bridge is off: old duties must not come back at the next start. */
+ZTEST(control, test_restart_begins_with_neutral_duties)
+{
+	IDLE_AND_CALIBRATED();
+	sim.blocked = true;
+	for (int idle_loops = 1; idle_loops <= 4; idle_loops++) {
+		joint.request = REQ_RUN;
+		RUN_WITH(0.02, .t_ff = 40.0f);
+		zassert_true(sim.bridge_on);
+		joint.request = REQ_IDLE;
+		sim_run((idle_loops - 0.5) * (double)CONTROL_S);
+		zassert_false(sim.bridge_on);
+		sim.wrong_start = 0.0;
+		joint.request = REQ_RUN;
+		sim_run(2.5 * (double)CONTROL_S);
+		zassert_true(sim.bridge_on);
+		zassert_true(sim.wrong_start < 0.001, "%d idle loops: first duty is %d/1000 off", idle_loops,
+			     (int)(1000.0 * sim.wrong_start));
+	}
+}
+
 ZTEST(control, test_fault_is_cleared_only_by_stop)
 {
 	IDLE_AND_CALIBRATED();

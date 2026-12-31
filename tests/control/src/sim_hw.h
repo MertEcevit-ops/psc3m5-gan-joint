@@ -11,7 +11,8 @@ struct sim {
 	double enc_offset, enc_dir;
 	bool blocked;
 	/* timers */
-	double active[3], before[3], pending[3];
+	double active[3], before[3], pending[3]; /* pending <-> active are exchanged, not copied */
+	double wrong_start;                      /* largest duty error in the first period after ON */
 	uint32_t sample_tick, pending_tick;
 	bool bridge_on, tripped, encoder_dead, supply_open;
 	/* results */

@@ -1,0 +1,12 @@
+source "Kconfig.zephyr"
+
+config GAN_JOINT
+	bool
+	default y
+	select USE_INFINEON_HPPASS_SAR_ADC
+	select USE_INFINEON_PWM
+	select USE_INFINEON_SPI
+	select USE_INFINEON_FLASH
+	help
+	  Pulls in the PDL sources for the ADC, the PWM timers, the encoder SPI and flash,
+	  which hw.c drives directly.

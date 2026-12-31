@@ -7,15 +7,6 @@ CAN protocol (position, speed, two gains, torque).
 > motor. Dead time, analog values and protections still have to be measured on a real board, in the order of
 > [First power-up](#first-power-up).
 
-**Published in four parts, one per day.** Links and commands of a missing part do not work yet.
-
-| Part | Content | |
-|---|---|---|
-| 1 | control loop and its PC tests | here |
-| 2 | CAN protocol and its PC tests | here |
-| 3 | chip setup, board files, boot, shell: the firmware builds | here |
-| 4 | test program for the first power-up | coming |
-
 ## Hardware it is written for
 
 Infineon's humanoid joint board [REF_HUMA_MTR_48V_25A](https://www.infineon.com/evaluation-board/REF-HUMA-MTR-48V-25A)

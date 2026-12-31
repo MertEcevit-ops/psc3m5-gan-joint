@@ -1,0 +1,7 @@
+tests:
+  gan_joint.board:
+    platform_allow:
+      - gan_joint_psc3m5
+    harness: ztest
+    tags:
+      - board
